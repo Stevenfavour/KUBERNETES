@@ -1,0 +1,92 @@
+# Defaults shared by all 8 Petclinic services.
+# Per-service values: helm-values/<service>.yaml   Per-environment values: helm-values/{dev,prod}.yaml
+# Deploy order of -f files matters (later wins): -f helm-values/<service>.yaml -f helm-values/<env>.yaml
+
+nameOverride: ""
+fullnameOverride: ""      # defaults to the release name, so release name == service name
+
+# Selects which `environments.<env>` block of the per-service file applies (set by dev.yaml / prod.yaml).
+environment: ""
+
+replicaCount: 1
+image:
+  repository: ""          # set per service
+  tag: latest             # overridden by CI (--set image.tag=<sha>)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}         # e.g. eks.amazonaws.com/role-arn for IRSA
+
+podAnnotations: {}
+podLabels: {}
+
+service:
+  type: ClusterIP
+  port: 8080              # set per service
+  annotations: {}
+containerPort: null       # defaults to service.port
+
+# Non-secret environment variables, rendered into a ConfigMap and loaded with envFrom.
+config:
+  SPRING_PROFILES_ACTIVE: docker
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: prometheus,health
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: always
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+
+# Raw container env entries (secret references, and anything using $(VAR) expansion).
+# Order matters: a $(VAR) can only reference variables defined above it.
+env: []
+
+# Wait-for init containers: block startup until host:port accepts connections.
+waitFor: []               # - {name: config-server, port: 8888}
+waitForImage: busybox:1.36
+initContainers: []        # extra raw init containers
+
+# Probes are off by default to match the manifests that run today.
+probes:
+  readiness:
+    enabled: false
+    path: /actuator/health/readiness
+    initialDelaySeconds: 30
+    periodSeconds: 10
+  liveness:
+    enabled: false
+    path: /actuator/health/liveness
+    initialDelaySeconds: 60
+    periodSeconds: 15
+
+# The running manifests set no resources. These defaults are needed so the HPA has a CPU request to work from.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 768Mi
+
+# Off by default: the running manifests set no security context.
+# Spec target once the images are verified to run unprivileged:
+#   podSecurityContext: {runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000}
+podSecurityContext: {}
+securityContext: {}
+
+# HPA / PDB are rendered only when enabled. Prod values live per service under `environments.prod`.
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# Per-environment overrides for replicaCount / autoscaling / podDisruptionBudget (set in per-service files).
+environments: {}
+
+nodeSelector: {}
+affinity: {}
+tolerations: []

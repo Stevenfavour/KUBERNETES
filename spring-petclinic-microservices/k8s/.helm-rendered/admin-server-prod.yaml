@@ -1,0 +1,128 @@
+---
+# Source: petclinic-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: admin-server
+  namespace: petclinic
+  labels:
+    app: admin-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: admin-server
+    app.kubernetes.io/instance: admin-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+
+---
+# Source: petclinic-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: admin-server
+  namespace: petclinic
+  labels:
+    app: admin-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: admin-server
+    app.kubernetes.io/instance: admin-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+data:
+  CONFIG_SERVER_URL: "http://config-server:8888"
+  EUREKA_SERVER_URL: "http://discovery-server:8761/eureka/"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "prometheus,health"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  SPRING_CONFIG_IMPORT: "configserver:http://config-server:8888"
+  SPRING_PROFILES_ACTIVE: "docker"
+
+---
+# Source: petclinic-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: admin-server
+  namespace: petclinic
+  labels:
+    app: admin-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: admin-server
+    app.kubernetes.io/instance: admin-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: admin-server
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+
+---
+# Source: petclinic-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admin-server
+  namespace: petclinic
+  labels:
+    app: admin-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: admin-server
+    app.kubernetes.io/instance: admin-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: admin-server
+  template:
+    metadata:
+      annotations:
+        checksum/config: eaef1de8e159ececc6f4b97fe866b50e4189b28d7a5fa13bc4a4aa873c0246dc
+      labels:
+        app: admin-server
+        helm.sh/chart: petclinic-service-0.1.0
+        app.kubernetes.io/name: admin-server
+        app.kubernetes.io/instance: admin-server
+        app.kubernetes.io/version: "latest"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      serviceAccountName: admin-server
+      initContainers:
+        - name: wait-for-config-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc config-server 8888 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for config-server; sleep 3; done"
+        - name: wait-for-discovery-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc discovery-server 8761 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for discovery-server; sleep 3; done"
+      containers:
+        - name: admin-server
+          image: "802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-admin-server:latest"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 9090
+          envFrom:
+            - configMapRef:
+                name: admin-server
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 384Mi

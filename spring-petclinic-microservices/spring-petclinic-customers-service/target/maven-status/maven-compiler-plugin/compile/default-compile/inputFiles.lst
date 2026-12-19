@@ -1,0 +1,16 @@
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/CustomersServiceApplication.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/config/MetricConfig.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/config/OpenApiConfig.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/Owner.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/OwnerRepository.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/Pet.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/PetRepository.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/model/PetType.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerRequest.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/OwnerResource.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetDetails.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetRequest.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/PetResource.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/ResourceNotFoundException.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/mapper/Mapper.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-customers-service/src/main/java/org/springframework/samples/petclinic/customers/web/mapper/OwnerEntityMapper.java

@@ -1,0 +1,23 @@
+# Per-service values for config-server. Use with: helm upgrade --install config-server helm/petclinic-service/ -n petclinic -f helm-values/config-server.yaml -f helm-values/<env>.yaml
+image:
+  repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-config-server
+service:
+  port: 8888
+
+config: {}   # only the chart defaults (profile docker + actuator settings); no config-server/eureka URLs
+
+# Same readiness probe as the running manifest.
+probes:
+  readiness:
+    enabled: true
+    path: /actuator/health
+    initialDelaySeconds: 30
+    periodSeconds: 10
+
+# Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
+environments:
+  prod:
+    replicaCount: 2
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1

@@ -1,0 +1,13 @@
+# Prod overrides. Environment-wide settings only.
+# Per-service replicas, HPA and PDB are in each helm-values/<service>.yaml under `environments.prod`.
+environment: prod
+
+# Larger resources than dev. Starting values, tune after load testing.
+# The HPA scales on CPU utilisation, so the CPU request must be set.
+resources:
+  requests:
+    cpu: 250m
+    memory: 384Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi

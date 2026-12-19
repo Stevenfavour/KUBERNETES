@@ -1,0 +1,148 @@
+---
+# Source: petclinic-service/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: discovery-server
+  namespace: petclinic
+  labels:
+    app: discovery-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/instance: discovery-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: discovery-server
+
+---
+# Source: petclinic-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: discovery-server
+  namespace: petclinic
+  labels:
+    app: discovery-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/instance: discovery-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+
+---
+# Source: petclinic-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: discovery-server
+  namespace: petclinic
+  labels:
+    app: discovery-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/instance: discovery-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+data:
+  CONFIG_SERVER_URL: "http://config-server:8888"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "prometheus,health"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  SPRING_CONFIG_IMPORT: "configserver:http://config-server:8888"
+  SPRING_PROFILES_ACTIVE: "docker"
+
+---
+# Source: petclinic-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery-server
+  namespace: petclinic
+  labels:
+    app: discovery-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/instance: discovery-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: discovery-server
+  ports:
+    - name: http
+      port: 8761
+      targetPort: 8761
+
+---
+# Source: petclinic-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: discovery-server
+  namespace: petclinic
+  labels:
+    app: discovery-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/instance: discovery-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: discovery-server
+  template:
+    metadata:
+      annotations:
+        checksum/config: 0cd4d221a248d4e7cb4887713ae0515bf79b925bfa376919e0e6a538d01e8d5c
+      labels:
+        app: discovery-server
+        helm.sh/chart: petclinic-service-0.1.0
+        app.kubernetes.io/name: discovery-server
+        app.kubernetes.io/instance: discovery-server
+        app.kubernetes.io/version: "latest"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      serviceAccountName: discovery-server
+      initContainers:
+        - name: wait-for-config-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc config-server 8888 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for config-server; sleep 3; done"
+      containers:
+        - name: discovery-server
+          image: "802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-discovery-server:latest"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8761
+          envFrom:
+            - configMapRef:
+                name: discovery-server
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8761
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 384Mi

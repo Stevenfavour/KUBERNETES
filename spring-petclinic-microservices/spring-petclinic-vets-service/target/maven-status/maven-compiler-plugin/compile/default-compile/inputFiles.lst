@@ -1,0 +1,8 @@
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/VetsServiceApplication.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/config/OpenApiConfig.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/model/Specialty.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/model/Vet.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/model/VetRepository.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/system/CacheConfig.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/system/VetsProperties.java
+/mnt/c/Users/Favour/Desktop/KUBERNETES/spring-petclinic-microservices/spring-petclinic-vets-service/src/main/java/org/springframework/samples/petclinic/vets/web/VetResource.java

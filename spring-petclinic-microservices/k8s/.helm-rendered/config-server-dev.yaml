@@ -1,0 +1,118 @@
+---
+# Source: petclinic-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: config-server
+  namespace: petclinic
+  labels:
+    app: config-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: config-server
+    app.kubernetes.io/instance: config-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+
+---
+# Source: petclinic-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-server
+  namespace: petclinic
+  labels:
+    app: config-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: config-server
+    app.kubernetes.io/instance: config-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+data:
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "prometheus,health"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  SPRING_PROFILES_ACTIVE: "docker"
+
+---
+# Source: petclinic-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: config-server
+  namespace: petclinic
+  labels:
+    app: config-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: config-server
+    app.kubernetes.io/instance: config-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: config-server
+  ports:
+    - name: http
+      port: 8888
+      targetPort: 8888
+
+---
+# Source: petclinic-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config-server
+  namespace: petclinic
+  labels:
+    app: config-server
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: config-server
+    app.kubernetes.io/instance: config-server
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: config-server
+  template:
+    metadata:
+      annotations:
+        checksum/config: db6ec792b27d532da01ccc82831e00acca465dd8da1157c9a95a6b78b58ee998
+      labels:
+        app: config-server
+        helm.sh/chart: petclinic-service-0.1.0
+        app.kubernetes.io/name: config-server
+        app.kubernetes.io/instance: config-server
+        app.kubernetes.io/version: "latest"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      serviceAccountName: config-server
+      containers:
+        - name: config-server
+          image: "802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-config-server:latest"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8888
+          envFrom:
+            - configMapRef:
+                name: config-server
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            limits:
+              cpu: 500m
+              memory: 768Mi
+            requests:
+              cpu: 100m
+              memory: 256Mi

@@ -1,0 +1,9 @@
+# Dev overrides: 1 replica, no HPA, no PDB (the chart defaults), chart-default resources.
+# Namespace is chosen at deploy time with -n (the running cluster uses `petclinic`).
+environment: dev
+
+replicaCount: 1
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: false

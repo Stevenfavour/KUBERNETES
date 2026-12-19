@@ -1,0 +1,222 @@
+---
+# Source: petclinic-service/templates/pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: visits-service
+
+---
+# Source: petclinic-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+
+---
+# Source: petclinic-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+data:
+  CONFIG_SERVER_URL: "http://config-server:8888"
+  EUREKA_SERVER_URL: "http://discovery-server:8761/eureka/"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "prometheus,health"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  SPRING_CONFIG_IMPORT: "configserver:http://config-server:8888"
+  SPRING_JPA_DATABASE_PLATFORM: "org.hibernate.dialect.MySQLDialect"
+  SPRING_JPA_HIBERNATE_DDL_AUTO: "update"
+  SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+  SPRING_PROFILES_ACTIVE: "docker,mysql"
+
+---
+# Source: petclinic-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: visits-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+
+---
+# Source: petclinic-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  selector:
+    matchLabels:
+      app: visits-service
+  template:
+    metadata:
+      annotations:
+        checksum/config: 1838529a3bbacb4ae797c4bbc8b26407fc856b77e4fb3e4a9e8d56141c7d3d89
+      labels:
+        app: visits-service
+        helm.sh/chart: petclinic-service-0.1.0
+        app.kubernetes.io/name: visits-service
+        app.kubernetes.io/instance: visits-service
+        app.kubernetes.io/version: "latest"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      serviceAccountName: visits-service
+      initContainers:
+        - name: wait-for-config-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc config-server 8888 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for config-server; sleep 3; done"
+        - name: wait-for-discovery-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc discovery-server 8761 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for discovery-server; sleep 3; done"
+        - name: wait-for-visits-db-mysql
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc visits-db-mysql 3306 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for visits-db-mysql; sleep 3; done"
+      containers:
+        - name: visits-service
+          image: "802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-visits-service:latest"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+          envFrom:
+            - configMapRef:
+                name: visits-service
+          env:
+            - name: MYSQL_USER
+              valueFrom:
+                secretKeyRef:
+                  key: mysql-user
+                  name: petclinic-db-secret
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: mysql-password
+                  name: petclinic-db-secret
+            - name: MYSQL_HOST
+              value: visits-db-mysql
+            - name: MYSQL_PORT
+              valueFrom:
+                secretKeyRef:
+                  key: port
+                  name: petclinic-db-secret
+            - name: MYSQL_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  key: database
+                  name: petclinic-db-secret
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:mysql://$(MYSQL_HOST):$(MYSQL_PORT)/$(MYSQL_DATABASE)?useSSL=false&allowPublicKeyRetrieval=true
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  key: mysql-user
+                  name: petclinic-db-secret
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: mysql-password
+                  name: petclinic-db-secret
+          resources:
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+            requests:
+              cpu: 250m
+              memory: 384Mi
+
+---
+# Source: petclinic-service/templates/hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: visits-service
+  namespace: petclinic
+  labels:
+    app: visits-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: visits-service
+    app.kubernetes.io/instance: visits-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: visits-service
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

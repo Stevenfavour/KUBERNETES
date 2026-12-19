@@ -1,0 +1,128 @@
+---
+# Source: petclinic-service/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: genai-service
+  namespace: petclinic
+  labels:
+    app: genai-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: genai-service
+    app.kubernetes.io/instance: genai-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+
+---
+# Source: petclinic-service/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: genai-service
+  namespace: petclinic
+  labels:
+    app: genai-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: genai-service
+    app.kubernetes.io/instance: genai-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+data:
+  CONFIG_SERVER_URL: "http://config-server:8888"
+  EUREKA_SERVER_URL: "http://discovery-server:8761/eureka/"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "prometheus,health"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  SPRING_CONFIG_IMPORT: "configserver:http://config-server:8888"
+  SPRING_PROFILES_ACTIVE: "docker"
+
+---
+# Source: petclinic-service/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: genai-service
+  namespace: petclinic
+  labels:
+    app: genai-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: genai-service
+    app.kubernetes.io/instance: genai-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  type: ClusterIP
+  selector:
+    app: genai-service
+  ports:
+    - name: http
+      port: 8084
+      targetPort: 8084
+
+---
+# Source: petclinic-service/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: genai-service
+  namespace: petclinic
+  labels:
+    app: genai-service
+    helm.sh/chart: petclinic-service-0.1.0
+    app.kubernetes.io/name: genai-service
+    app.kubernetes.io/instance: genai-service
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: petclinic
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: genai-service
+  template:
+    metadata:
+      annotations:
+        checksum/config: 092ff41a80c70bbce22a70c7f2c76a38c6f34ff3e99f86b68899b5f1d28de947
+      labels:
+        app: genai-service
+        helm.sh/chart: petclinic-service-0.1.0
+        app.kubernetes.io/name: genai-service
+        app.kubernetes.io/instance: genai-service
+        app.kubernetes.io/version: "latest"
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      serviceAccountName: genai-service
+      initContainers:
+        - name: wait-for-config-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc config-server 8888 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for config-server; sleep 3; done"
+        - name: wait-for-discovery-server
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - "until ( timeout 2 nc discovery-server 8761 </dev/null >/dev/null 2>&1; [ $? -ne 1 ] ); do echo waiting for discovery-server; sleep 3; done"
+      containers:
+        - name: genai-service
+          image: "802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-genai-service:latest"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8084
+          envFrom:
+            - configMapRef:
+                name: genai-service
+          resources:
+            limits:
+              cpu: 500m
+              memory: 768Mi
+            requests:
+              cpu: 100m
+              memory: 256Mi

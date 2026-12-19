@@ -1,0 +1,38 @@
+# Per-service values for api-gateway. Use with: helm upgrade --install api-gateway helm/petclinic-service/ -n petclinic -f helm-values/api-gateway.yaml -f helm-values/<env>.yaml
+image:
+  repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-api-gateway
+service:
+  type: LoadBalancer
+  port: 8080
+
+config:
+  SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+  SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
+  CONFIG_SERVER_URL: http://config-server:8888
+  EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+
+# Spec: higher CPU than the other services.
+resources:
+  requests:
+    cpu: 200m
+  limits:
+    cpu: 1000m
+
+waitFor:
+  - name: config-server
+    port: 8888
+  - name: discovery-server
+    port: 8761
+
+# Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
+environments:
+  prod:
+    replicaCount: 2
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+      targetCPUUtilizationPercentage: 70
+    podDisruptionBudget:
+      enabled: true
+      minAvailable: 1

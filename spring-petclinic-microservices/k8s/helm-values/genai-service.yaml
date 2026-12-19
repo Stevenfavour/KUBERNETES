@@ -1,0 +1,29 @@
+# Per-service values for genai-service. Use with: helm upgrade --install genai-service helm/petclinic-service/ -n petclinic -f helm-values/genai-service.yaml -f helm-values/<env>.yaml
+image:
+  repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-genai-service
+service:
+  port: 8084
+
+config:
+  CONFIG_SERVER_URL: http://config-server:8888
+  SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+  EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
+
+# TODO: the spec expects OPENAI_API_KEY from secret `openai-api-key` (key OPENAI_API_KEY).
+# That secret is not in the running cluster yet, so it is not referenced here.
+
+waitFor:
+  - name: config-server
+    port: 8888
+  - name: discovery-server
+    port: 8761
+
+# Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
+environments:
+  prod:
+    replicaCount: 1
+    autoscaling:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 3
+      targetCPUUtilizationPercentage: 70
