@@ -1,7 +1,7 @@
 name: Update image tags
 
-# Runs in the PLATFORM repo. The app repo's build workflow sends:
-#   POST /repos/<owner>/<platform-repo>/dispatches
+# Runs in KUBERNETES. The image-build workflow sends:
+#   POST /repos/<owner>/KUBERNETES/dispatches
 #   {"event_type": "app-image-built", "client_payload": {"sha": "<image tag>", "services": ["customers-service", ...]}}
 # This workflow only edits Git. It has no AWS credentials and never touches the cluster:
 # ArgoCD (or a manual helm upgrade) deploys the change.
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check out platform repo
+      - name: Check out repository
         uses: actions/checkout@v7.0.1
 
       - name: Validate payload
@@ -30,7 +30,7 @@ jobs:
           SHA: ${{ github.event.client_payload.sha }}
           SERVICES_JSON: ${{ toJSON(github.event.client_payload.services) }}
         run: |
-          # The payload is input from another repo: validate it before it reaches yq, git or a commit message.
+          # Validate the dispatch payload before it reaches yq, git or a commit message.
           if ! [[ "${SHA}" =~ ^[0-9a-f]{7,40}$ ]]; then
             echo "::error::client_payload.sha is missing or not a 7-40 character lowercase hex SHA"
             exit 1
@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           mapfile -t SERVICES < <(echo "${SERVICES_JSON}" | jq -r '.[]' | sort -u)
           for service in "${SERVICES[@]}"; do
-            file="helm-values/${service}.yaml"
+            file="spring-petclinic-microservices/k8s/helm-values/${service}.yaml"
             if [ ! -f "${file}" ]; then
               echo "::error::${file} not found"
               exit 1
@@ -77,7 +77,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add helm-values/
+          git add spring-petclinic-microservices/k8s/helm-values/
           if git diff --cached --quiet; then
             echo "Tags already at ${SHA}; nothing to commit."
             exit 0
@@ -103,5 +103,5 @@ jobs:
             echo "Tag: \`${SHA}\`"
             echo "Services: ${SERVICE_LIST}"
             echo
-            echo "Roll back by reverting the commit; see docs/rollback-runbook.md."
+            echo "Roll back by reverting the commit; see Pet-clinic proj/petclinic-platform/docs/rollback-runbook.md."
           } >> "${GITHUB_STEP_SUMMARY}"
