@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.1</version>
+        <version>4.0.6</version>
     </parent>
 
     <groupId>org.springframework.samples</groupId>
@@ -45,6 +45,8 @@
         <!-- The -load option is a shortcut for or -output=type=docker -->
         <!-- Could be changed by the -push option !-->
         <container.build.extraarg>--load</container.build.extraarg>
+        <spring-framework.version>7.0.9</spring-framework.version>
+        <netty.version>4.2.17.Final</netty.version>
     </properties>
 
     <dependencyManagement>
@@ -70,6 +72,11 @@
                 <groupId>net.ttddyy.observation</groupId>
                 <artifactId>datasource-micrometer-spring-boot</artifactId>
                 <version>${datasource-micrometer.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>1.85</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
