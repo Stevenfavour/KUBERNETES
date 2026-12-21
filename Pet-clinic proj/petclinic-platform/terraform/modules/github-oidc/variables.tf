@@ -13,7 +13,7 @@ variable "aws_region" {
 variable "app_repo_name" {
   description = "Application repo whose build workflow assumes the role. Not the platform repo."
   type        = string
-  default     = "spring-petclinic-microservices"
+  default     = "KUBERNETES"
 }
 
 variable "role_name" {
