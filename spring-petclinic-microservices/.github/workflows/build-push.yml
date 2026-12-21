@@ -1,0 +1,181 @@
+name: Build and push
+
+# Runs in the APPLICATION repo (spring-petclinic-microservices fork).
+# Builds only the services whose folder changed, scans each image with Trivy, pushes to ECR,
+# then tells the platform repo which services have a new image (repository_dispatch).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-push-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-central-1
+  # ECR repository = <prefix>-<service>, e.g. petclinic-dev-customers-service.
+  # Keep in sync with ecr_repository_prefix in the github-oidc Terraform module and with image.repository in helm-values/.
+  ECR_REPOSITORY_PREFIX: petclinic-dev
+
+jobs:
+  changes:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.filter.outputs.changes }}
+      sha7: ${{ steps.sha.outputs.sha7 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Short SHA
+        id: sha
+        run: echo "sha7=${GITHUB_SHA::7}" >> "${GITHUB_OUTPUT}"
+
+      # `changes` is a JSON array of the filter names that matched, e.g. ["customers-service","vets-service"].
+      - name: Which service folders changed
+        id: filter
+        uses: dorny/paths-filter@v4.0.3
+        with:
+          filters: |
+            config-server:
+              - 'spring-petclinic-config-server/**'
+            discovery-server:
+              - 'spring-petclinic-discovery-server/**'
+            api-gateway:
+              - 'spring-petclinic-api-gateway/**'
+            customers-service:
+              - 'spring-petclinic-customers-service/**'
+            vets-service:
+              - 'spring-petclinic-vets-service/**'
+            visits-service:
+              - 'spring-petclinic-visits-service/**'
+            genai-service:
+              - 'spring-petclinic-genai-service/**'
+            admin-server:
+              - 'spring-petclinic-admin-server/**'
+
+      - name: Summary
+        env:
+          SERVICES: ${{ steps.filter.outputs.changes }}
+        run: |
+          echo "Changed services: ${SERVICES}" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+  build:
+    name: Build, scan, push (${{ matrix.service }})
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      id-token: write   # OIDC token for AWS
+      contents: read
+    strategy:
+      fail-fast: false  # let every service report its own scan result
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      SHA7: ${{ needs.changes.outputs.sha7 }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # ARM64 images on an x86 runner: QEMU emulates arm64, Buildx drives the build.
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4.4.1
+
+      - name: Build linux/arm64 image
+        env:
+          # Same effect as passing --platform linux/arm64 to every docker build and pull
+          DOCKER_DEFAULT_PLATFORM: linux/arm64
+        run: |
+          set -euo pipefail
+          ./mvnw -B -ntp -pl "spring-petclinic-${SERVICE}" -am clean install \
+            -P buildDocker -Dcontainer.platform="linux/arm64"
+
+      - name: Locate the image and check it is arm64
+        id: image
+        run: |
+          set -euo pipefail
+          image_id=$(docker image ls \
+            --filter "reference=*/spring-petclinic-${SERVICE}" \
+            --filter "reference=spring-petclinic-${SERVICE}" \
+            --format '{{.ID}}' | head -n 1)
+          if [ -z "${image_id}" ]; then
+            echo "::error::No local image named spring-petclinic-${SERVICE} after the Maven build. Images present:"
+            docker image ls
+            exit 1
+          fi
+          arch=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "${image_id}")
+          if [ "${arch}" != "linux/arm64" ]; then
+            echo "::error::Built image is ${arch}, expected linux/arm64"
+            exit 1
+          fi
+          local_ref="petclinic-build/${SERVICE}:${SHA7}"
+          docker tag "${image_id}" "${local_ref}"
+          {
+            echo "image_id=${image_id}"
+            echo "local_ref=${local_ref}"
+          } >> "${GITHUB_OUTPUT}"
+
+      # Gate: a CRITICAL finding fails the job here, so nothing below runs and nothing is pushed.
+      - name: Trivy scan (before push)
+        uses: ./.github/actions/trivy-scan
+        with:
+          image-ref: ${{ steps.image.outputs.local_ref }}
+          name: ${{ matrix.service }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: ./.github/actions/ecr-login
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Push to ECR
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          IMAGE_ID: ${{ steps.image.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          target="${REGISTRY}/${ECR_REPOSITORY_PREFIX}-${SERVICE}:${SHA7}"
+          docker tag "${IMAGE_ID}" "${target}"
+          docker push "${target}"
+          echo "Pushed \`${target}\`" >> "${GITHUB_STEP_SUMMARY}"
+
+  notify-platform:
+    name: Tell the platform repo
+    # Runs only when every matrix job succeeded (implicit success() on a job with needs).
+    needs: [changes, build]
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Send app-image-built
+        env:
+          GH_TOKEN: ${{ secrets.PLATFORM_REPO_TOKEN }}
+          # owner/name of the platform repo; set the PLATFORM_REPO repository variable if it is not <owner>/petclinic-platform
+          PLATFORM_REPO: ${{ vars.PLATFORM_REPO || format('{0}/petclinic-platform', github.repository_owner) }}
+          SHA7: ${{ needs.changes.outputs.sha7 }}
+          SERVICES: ${{ needs.changes.outputs.services }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then
+            echo "::error::Secret PLATFORM_REPO_TOKEN is not set (a PAT with write access to ${PLATFORM_REPO})"
+            exit 1
+          fi
+          # Payload: the SHA and only the services that were built in this run.
+          jq -n --arg sha "${SHA7}" --argjson services "${SERVICES}" \
+            '{event_type: "app-image-built", client_payload: {sha: $sha, services: $services}}' \
+            | gh api "repos/${PLATFORM_REPO}/dispatches" --method POST --input -
+          echo "Sent app-image-built to ${PLATFORM_REPO}: sha=${SHA7} services=${SERVICES}" | tee -a "${GITHUB_STEP_SUMMARY}"

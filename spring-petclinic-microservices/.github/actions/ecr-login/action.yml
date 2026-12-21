@@ -1,0 +1,30 @@
+name: ECR login
+description: >
+  Assume the GitHub Actions role through OIDC and log Docker in to ECR.
+  The calling job needs id-token write permission.
+
+inputs:
+  role-to-assume:
+    description: ARN of the IAM role to assume (the github-oidc Terraform module output)
+    required: true
+  aws-region:
+    description: AWS region of the ECR registry
+    required: true
+
+outputs:
+  registry:
+    description: ECR registry host, e.g. 802589443989.dkr.ecr.eu-central-1.amazonaws.com
+    value: ${{ steps.ecr.outputs.registry }}
+
+runs:
+  using: composite
+  steps:
+    - name: Assume role through OIDC (no access keys)
+      uses: aws-actions/configure-aws-credentials@v6.3.2
+      with:
+        role-to-assume: ${{ inputs.role-to-assume }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Docker login to ECR
+      id: ecr
+      uses: aws-actions/amazon-ecr-login@v2.2.0

@@ -1,0 +1,8 @@
+# Accepted vulnerabilities. One CVE ID per line; Trivy skips them in the report and in the CRITICAL gate.
+# Rules for adding one:
+#   - put the reason and the person who accepted it on the line above
+#   - always add an expiry so the exception comes back for review: CVE-ID exp:YYYY-MM-DD
+#
+# Example (remove the leading '#' to activate):
+# Not reachable: we never call the affected parser. Accepted by <name>, ticket PETPLAT-xxx.
+# CVE-2099-00000 exp:2027-03-31

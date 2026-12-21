@@ -1,0 +1,107 @@
+name: Update image tags
+
+# Runs in the PLATFORM repo. The app repo's build workflow sends:
+#   POST /repos/<owner>/<platform-repo>/dispatches
+#   {"event_type": "app-image-built", "client_payload": {"sha": "<image tag>", "services": ["customers-service", ...]}}
+# This workflow only edits Git. It has no AWS credentials and never touches the cluster:
+# ArgoCD (or a manual helm upgrade) deploys the change.
+on:
+  repository_dispatch:
+    types: [app-image-built]
+
+permissions:
+  contents: write
+
+# One tag update at a time so two quick builds cannot race on the same files.
+concurrency:
+  group: update-image-tags
+  cancel-in-progress: false
+
+jobs:
+  update-image-tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out platform repo
+        uses: actions/checkout@v7.0.1
+
+      - name: Validate payload
+        env:
+          SHA: ${{ github.event.client_payload.sha }}
+          SERVICES_JSON: ${{ toJSON(github.event.client_payload.services) }}
+        run: |
+          # The payload is input from another repo: validate it before it reaches yq, git or a commit message.
+          if ! [[ "${SHA}" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::client_payload.sha is missing or not a 7-40 character lowercase hex SHA"
+            exit 1
+          fi
+          # services must be a non-empty JSON array of known service names (each one becomes a file path)
+          ALLOWED='["config-server","discovery-server","api-gateway","customers-service","vets-service","visits-service","genai-service","admin-server"]'
+          if ! echo "${SERVICES_JSON}" | jq -e --argjson allowed "${ALLOWED}" \
+               'type == "array" and length > 0 and all(.[]; . as $s | $allowed | index($s) != null)' >/dev/null; then
+            echo "::error::client_payload.services must be a non-empty array of known service names"
+            exit 1
+          fi
+
+      - name: Check yq
+        run: |
+          # The workflow needs mikefarah/yq v4 (preinstalled on ubuntu-latest).
+          yq --version
+          yq --version | grep -q 'mikefarah/yq.* v4\.' || { echo "::error::mikefarah yq v4 is required"; exit 1; }
+
+      # Only the services the build pushed. Tagging a service whose image was not built would point it at a tag
+      # that does not exist in ECR (ImagePullBackOff).
+      - name: Update image.tag in helm-values for the built services
+        env:
+          SHA: ${{ github.event.client_payload.sha }}
+          SERVICES_JSON: ${{ toJSON(github.event.client_payload.services) }}
+        run: |
+          set -euo pipefail
+          mapfile -t SERVICES < <(echo "${SERVICES_JSON}" | jq -r '.[]' | sort -u)
+          for service in "${SERVICES[@]}"; do
+            file="helm-values/${service}.yaml"
+            if [ ! -f "${file}" ]; then
+              echo "::error::${file} not found"
+              exit 1
+            fi
+            # strenv() passes the value as data, so it can never be parsed as part of the yq expression
+            SHA="${SHA}" yq -i '.image.tag = strenv(SHA)' "${file}"
+            echo "${file}: image.tag = $(yq '.image.tag' "${file}")"
+          done
+          echo "SERVICE_LIST=${SERVICES[*]}" >> "${GITHUB_ENV}"
+
+      - name: Commit and push
+        env:
+          SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add helm-values/
+          if git diff --cached --quiet; then
+            echo "Tags already at ${SHA}; nothing to commit."
+            exit 0
+          fi
+          git commit -m "ci: update image tags to ${SHA} (${SERVICE_LIST})"
+          # main can move while this job runs (a person merges something): rebase and retry instead of failing
+          for attempt in 1 2 3; do
+            if git push origin HEAD; then
+              exit 0
+            fi
+            echo "Push rejected (attempt ${attempt}); rebasing onto origin/${GITHUB_REF_NAME}"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+          done
+          echo "::error::Could not push the tag update after 3 attempts"
+          exit 1
+
+      - name: Summary
+        env:
+          SHA: ${{ github.event.client_payload.sha }}
+        run: |
+          {
+            echo "### Image tags updated"
+            echo "Tag: \`${SHA}\`"
+            echo "Services: ${SERVICE_LIST}"
+            echo
+            echo "Roll back by reverting the commit; see docs/rollback-runbook.md."
+          } >> "${GITHUB_STEP_SUMMARY}"

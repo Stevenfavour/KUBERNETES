@@ -1,0 +1,82 @@
+name: Trivy scan
+description: >
+  Scan a local image. HIGH and CRITICAL findings are reported (job summary, annotations, artifact).
+  Only CRITICAL findings fail the step. Accepted CVEs go in .trivyignore.
+
+inputs:
+  image-ref:
+    description: Local image reference to scan
+    required: true
+  name:
+    description: Short label used for the report file and artifact name (the service name)
+    required: true
+  ignorefile:
+    description: Trivy ignore file with accepted CVEs
+    required: false
+    default: .trivyignore
+
+runs:
+  using: composite
+  steps:
+    # 1. Report: never fails. HIGH + CRITICAL, saved as JSON.
+    - name: Scan report (HIGH and CRITICAL)
+      uses: aquasecurity/trivy-action@v0.36.0
+      with:
+        image-ref: ${{ inputs.image-ref }}
+        format: json
+        output: trivy-${{ inputs.name }}.json
+        severity: HIGH,CRITICAL
+        exit-code: '0'
+        trivyignores: ${{ inputs.ignorefile }}
+
+    # 2. Make the report readable: job summary table + a warning annotation for HIGH findings.
+    - name: Summarise findings
+      shell: bash
+      env:
+        REPORT: trivy-${{ inputs.name }}.json
+        NAME: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        if [ ! -f "${REPORT}" ]; then
+          echo "::warning::No Trivy report was produced for ${NAME}"
+          exit 0
+        fi
+        crit=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "${REPORT}")
+        high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "${REPORT}")
+        if [ "${high}" -gt 0 ]; then
+          echo "::warning title=Trivy ${NAME}::${high} HIGH vulnerabilities (not blocking). Download the trivy-${NAME} artifact."
+        fi
+        {
+          echo "### Trivy: ${NAME}"
+          echo "CRITICAL: **${crit}**, HIGH: **${high}** (only CRITICAL blocks the push)"
+          if [ $((crit + high)) -gt 0 ]; then
+            echo
+            echo "| Severity | CVE | Package | Installed | Fixed in |"
+            echo "|---|---|---|---|---|"
+            jq -r '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL" or .Severity=="HIGH")]
+                   | sort_by(.Severity) | .[0:40][]
+                   | "| \(.Severity) | \(.VulnerabilityID) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion // "none yet") |"' "${REPORT}"
+            echo
+            echo "_Showing up to 40 rows. The full report is in the \`trivy-${NAME}\` artifact._"
+          fi
+        } >> "${GITHUB_STEP_SUMMARY}"
+
+    # 3. Keep the report, also when the gate below fails.
+    - name: Upload scan report
+      if: always()
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: trivy-${{ inputs.name }}
+        path: trivy-${{ inputs.name }}.json
+        if-no-files-found: warn
+        retention-days: 30
+
+    # 4. Gate: CRITICAL fails the step, and with it the job, before anything is pushed.
+    - name: Fail on CRITICAL vulnerabilities
+      uses: aquasecurity/trivy-action@v0.36.0
+      with:
+        image-ref: ${{ inputs.image-ref }}
+        format: table
+        severity: CRITICAL
+        exit-code: '1'
+        trivyignores: ${{ inputs.ignorefile }}
