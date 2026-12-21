@@ -26,4 +26,5 @@ jobs:
         distribution: 'adopt'
         cache: maven
     - name: Build with Maven
+      working-directory: spring-petclinic-microservices
       run: mvn -B package --file pom.xml
