@@ -1,8 +1,8 @@
 name: Build and push
 
-# Runs in KUBERNETES. Application sources are under spring-petclinic-microservices/.
+# Runs in the APPLICATION repo (spring-petclinic-microservices fork).
 # Builds only the services whose folder changed, scans each image with Trivy, pushes to ECR,
-# then sends the image tag to this repository's image-tag workflow.
+# then tells the platform repo which services have a new image (repository_dispatch).
 on:
   push:
     branches: [main]
@@ -17,7 +17,7 @@ concurrency:
 env:
   AWS_REGION: eu-central-1
   # ECR repository = <prefix>-<service>, e.g. petclinic-dev-customers-service.
-  # Keep in sync with ecr_repository_prefix in the github-oidc Terraform module and with image.repository in spring-petclinic-microservices/k8s/helm-values/.
+  # Keep in sync with ecr_repository_prefix in the github-oidc Terraform module and with image.repository in helm-values/.
   ECR_REPOSITORY_PREFIX: petclinic-dev
 
 jobs:
@@ -41,21 +41,21 @@ jobs:
         with:
           filters: |
             config-server:
-              - 'spring-petclinic-microservices/spring-petclinic-config-server/**'
+              - 'spring-petclinic-config-server/**'
             discovery-server:
-              - 'spring-petclinic-microservices/spring-petclinic-discovery-server/**'
+              - 'spring-petclinic-discovery-server/**'
             api-gateway:
-              - 'spring-petclinic-microservices/spring-petclinic-api-gateway/**'
+              - 'spring-petclinic-api-gateway/**'
             customers-service:
-              - 'spring-petclinic-microservices/spring-petclinic-customers-service/**'
+              - 'spring-petclinic-customers-service/**'
             vets-service:
-              - 'spring-petclinic-microservices/spring-petclinic-vets-service/**'
+              - 'spring-petclinic-vets-service/**'
             visits-service:
-              - 'spring-petclinic-microservices/spring-petclinic-visits-service/**'
+              - 'spring-petclinic-visits-service/**'
             genai-service:
-              - 'spring-petclinic-microservices/spring-petclinic-genai-service/**'
+              - 'spring-petclinic-genai-service/**'
             admin-server:
-              - 'spring-petclinic-microservices/spring-petclinic-admin-server/**'
+              - 'spring-petclinic-admin-server/**'
 
       - name: Summary
         env:
@@ -95,12 +95,12 @@ jobs:
       - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Build linux/arm64 image
-        working-directory: spring-petclinic-microservices
         env:
           # Same effect as passing --platform linux/arm64 to every docker build and pull
           DOCKER_DEFAULT_PLATFORM: linux/arm64
         run: |
           set -euo pipefail
+          chmod +x ./mvnw
           ./mvnw -B -ntp -pl "spring-petclinic-${SERVICE}" -am clean install \
             -P buildDocker -Dcontainer.platform="linux/arm64"
 
@@ -131,15 +131,22 @@ jobs:
 
       # Gate: a CRITICAL finding fails the job here, so nothing below runs and nothing is pushed.
       - name: Trivy scan (before push)
-        uses: ./spring-petclinic-microservices/.github/actions/trivy-scan
+        uses: ./.github/actions/trivy-scan
         with:
           image-ref: ${{ steps.image.outputs.local_ref }}
           name: ${{ matrix.service }}
-          ignorefile: spring-petclinic-microservices/.trivyignore
-
+      - name: Debug OIDC claims (remove after fixing)
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r .value)
+          payload=$(echo "${token}" | cut -d. -f2 | tr '_-' '/+')
+          pad=$(( (4 - ${#payload} % 4) % 4 ))
+          printf '%s%s' "${payload}" "$(printf '=%.0s' $(seq 1 ${pad}) 2>/dev/null)" \
+          | base64 -d | jq '{sub, aud, repository, ref, event_name}'
       - name: Log in to ECR
         id: ecr
-        uses: ./spring-petclinic-microservices/.github/actions/ecr-login
+        uses: ./.github/actions/ecr-login
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -156,7 +163,7 @@ jobs:
           echo "Pushed \`${target}\`" >> "${GITHUB_STEP_SUMMARY}"
 
   notify-platform:
-    name: Tell this repository to update image tags
+    name: Tell the platform repo
     # Runs only when every matrix job succeeded (implicit success() on a job with needs).
     needs: [changes, build]
     if: needs.changes.outputs.services != '[]'
@@ -166,8 +173,8 @@ jobs:
       - name: Send app-image-built
         env:
           GH_TOKEN: ${{ secrets.PLATFORM_REPO_TOKEN }}
-          # Set PLATFORM_REPO only if image tags are maintained in a different repository.
-          PLATFORM_REPO: ${{ vars.PLATFORM_REPO || github.repository }}
+          # owner/name of the platform repo; set the PLATFORM_REPO repository variable if it is not <owner>/petclinic-platform
+          PLATFORM_REPO: ${{ vars.PLATFORM_REPO || format('{0}/petclinic-platform', github.repository_owner) }}
           SHA7: ${{ needs.changes.outputs.sha7 }}
           SERVICES: ${{ needs.changes.outputs.services }}
         run: |
