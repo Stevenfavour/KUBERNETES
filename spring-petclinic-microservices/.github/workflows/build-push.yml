@@ -135,7 +135,15 @@ jobs:
         with:
           image-ref: ${{ steps.image.outputs.local_ref }}
           name: ${{ matrix.service }}
-
+      - name: Debug OIDC claims (remove after fixing)
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" | jq -r .value)
+          payload=$(echo "${token}" | cut -d. -f2 | tr '_-' '/+')
+          pad=$(( (4 - ${#payload} % 4) % 4 ))
+          printf '%s%s' "${payload}" "$(printf '=%.0s' $(seq 1 ${pad}) 2>/dev/null)" \
+          | base64 -d | jq '{sub, aud, repository, ref, event_name}'
       - name: Log in to ECR
         id: ecr
         uses: ./.github/actions/ecr-login
