@@ -6,7 +6,12 @@ locals {
   # Only the application repo's main branch may assume the role.
   # The build workflow runs in the app repo, so the subject must name the app repo.
   # No wildcards: not the platform repo, not other branches, not pull requests.
-  oidc_subject = "repo:${var.github_username}/${var.app_repo_name}:ref:refs/heads/main"
+    use_ids = var.github_owner_id != null && var.app_repo_id != null
+  oidc_subject = (
+    local.use_ids
+    ? "repo:${var.github_username}@${var.github_owner_id}/${var.app_repo_name}@${var.app_repo_id}:ref:refs/heads/main"
+    : "repo:${var.github_username}/${var.app_repo_name}:ref:refs/heads/main"
+  )
 
   repository_names = coalesce(
     var.ecr_repository_names,
@@ -67,7 +72,12 @@ resource "aws_iam_role" "github_actions" {
   description          = "Assumed by the ${var.app_repo_name} build workflow (main branch) to push images to ECR"
   assume_role_policy   = data.aws_iam_policy_document.trust.json
   max_session_duration = 3600
-
+    lifecycle {
+    precondition {
+      condition     = (var.github_owner_id == null) == (var.app_repo_id == null)
+      error_message = "Set github_owner_id and app_repo_id together, or neither."
+    }
+  }
   tags = var.tags
 }
 

@@ -16,6 +16,34 @@ variable "app_repo_name" {
   default     = "KUBERNETES"
 }
 
+
+variable "github_owner_id" {
+  description = <<-EOT
+    Numeric ID of the GitHub owner. Set together with app_repo_id when GitHub's OIDC subject includes IDs,
+    i.e. repo:<owner>@<owner_id>/<repo>@<repo_id>:ref:refs/heads/main.
+    Check: gh api repos/<owner>/<repo> --jq '{owner_id: .owner.id, repo_id: .id}'
+  EOT
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.github_owner_id == null || can(regex("^[0-9]+$", var.github_owner_id))
+    error_message = "github_owner_id must be digits only."
+  }
+}
+
+variable "app_repo_id" {
+  description = "Numeric ID of the application repo. Set together with github_owner_id."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.app_repo_id == null || can(regex("^[0-9]+$", var.app_repo_id))
+    error_message = "app_repo_id must be digits only."
+  }
+}
+
+
 variable "role_name" {
   description = "Name of the IAM role assumed by GitHub Actions."
   type        = string

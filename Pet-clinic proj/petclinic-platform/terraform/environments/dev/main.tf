@@ -40,7 +40,9 @@ module "ecr" {
 
 module "github_oidc" {
   source = "../../modules/github-oidc"
-  
+  app_repo_name   = "KUBERNETES"
+  github_owner_id = "43701907"
+  app_repo_id     = "1503597359"
   # Defaults you can leave out: app_repo_name, role_name, aws_region, ecr_repository_prefix, services
   # create_oidc_provider = false   # set this if token.actions.githubusercontent.com already exists in the account
 
