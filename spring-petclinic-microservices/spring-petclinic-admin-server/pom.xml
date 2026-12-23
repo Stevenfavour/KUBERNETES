@@ -22,7 +22,7 @@
     </properties>
 
     <dependencies>
-        <!-- Admin-Server-SpringBoot -->
+        <!-- Admin-Servers-SpringBoot -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
