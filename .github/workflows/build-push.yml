@@ -1,6 +1,6 @@
 name: Build and push
 
-# Runs in the APPLICATION repo (spring-petclinic-microservices fork).
+# Runs from the KUBERNETES repository root; the application lives in a subdirectory.
 # Builds only the services whose folder changed, scans each image with Trivy, pushes to ECR,
 # then tells the platform repo which services have a new image (repository_dispatch).
 on:
@@ -17,7 +17,7 @@ concurrency:
 env:
   AWS_REGION: eu-central-1
   # ECR repository = <prefix>-<service>, e.g. petclinic-dev-customers-service.
-  # Keep in sync with ecr_repository_prefix in the github-oidc Terraform module and with image.repository in helm-values/.
+  # Keep in sync with ecr_repository_prefix in the github-oidc Terraform module and image.repository in the Helm values.
   ECR_REPOSITORY_PREFIX: petclinic-dev
 
 jobs:
@@ -29,6 +29,8 @@ jobs:
       sha7: ${{ steps.sha.outputs.sha7 }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Short SHA
         id: sha
@@ -41,21 +43,21 @@ jobs:
         with:
           filters: |
             config-server:
-              - 'spring-petclinic-config-server/**'
+              - 'spring-petclinic-microservices/spring-petclinic-config-server/**'
             discovery-server:
-              - 'spring-petclinic-discovery-server/**'
+              - 'spring-petclinic-microservices/spring-petclinic-discovery-server/**'
             api-gateway:
-              - 'spring-petclinic-api-gateway/**'
+              - 'spring-petclinic-microservices/spring-petclinic-api-gateway/**'
             customers-service:
-              - 'spring-petclinic-customers-service/**'
+              - 'spring-petclinic-microservices/spring-petclinic-customers-service/**'
             vets-service:
-              - 'spring-petclinic-vets-service/**'
+              - 'spring-petclinic-microservices/spring-petclinic-vets-service/**'
             visits-service:
-              - 'spring-petclinic-visits-service/**'
+              - 'spring-petclinic-microservices/spring-petclinic-visits-service/**'
             genai-service:
-              - 'spring-petclinic-genai-service/**'
+              - 'spring-petclinic-microservices/spring-petclinic-genai-service/**'
             admin-server:
-              - 'spring-petclinic-admin-server/**'
+              - 'spring-petclinic-microservices/spring-petclinic-admin-server/**'
 
       - name: Summary
         env:
@@ -87,6 +89,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+          cache-dependency-path: spring-petclinic-microservices/pom.xml
 
       # ARM64 images on an x86 runner: QEMU emulates arm64, Buildx drives the build.
       - uses: docker/setup-qemu-action@v4.4.0
@@ -95,6 +98,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4.4.1
 
       - name: Build linux/arm64 image
+        working-directory: spring-petclinic-microservices
         env:
           # Same effect as passing --platform linux/arm64 to every docker build and pull
           DOCKER_DEFAULT_PLATFORM: linux/arm64
@@ -131,10 +135,11 @@ jobs:
 
       # Gate: a CRITICAL finding fails the job here, so nothing below runs and nothing is pushed.
       - name: Trivy scan (before push)
-        uses: ./.github/actions/trivy-scan
+        uses: ./spring-petclinic-microservices/.github/actions/trivy-scan
         with:
           image-ref: ${{ steps.image.outputs.local_ref }}
           name: ${{ matrix.service }}
+          ignorefile: spring-petclinic-microservices/.trivyignore
       - name: Debug OIDC claims (remove after fixing)
         run: |
           set -euo pipefail
@@ -146,7 +151,7 @@ jobs:
           | base64 -d | jq '{sub, aud, repository, ref, event_name}'
       - name: Log in to ECR
         id: ecr
-        uses: ./.github/actions/ecr-login
+        uses: ./spring-petclinic-microservices/.github/actions/ecr-login
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
@@ -173,8 +178,8 @@ jobs:
       - name: Send app-image-built
         env:
           GH_TOKEN: ${{ secrets.PLATFORM_REPO_TOKEN }}
-          # owner/name of the platform repo; set the PLATFORM_REPO repository variable if it is not <owner>/petclinic-platform
-          PLATFORM_REPO: ${{ vars.PLATFORM_REPO || format('{0}/petclinic-platform', github.repository_owner) }}
+          # Defaults to this repository; override only when the platform repo is separate.
+          PLATFORM_REPO: ${{ vars.PLATFORM_REPO || github.repository }}
           SHA7: ${{ needs.changes.outputs.sha7 }}
           SERVICES: ${{ needs.changes.outputs.services }}
         run: |
