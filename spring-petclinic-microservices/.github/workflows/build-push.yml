@@ -172,7 +172,7 @@ jobs:
     steps:
       - name: Send app-image-built
         env:
-          GH_TOKEN: ${{ secrets.PLATFORM_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.KUBERNETES_TOKEN }}
           # owner/name of the platform repo; set the PLATFORM_REPO repository variable if it is not <owner>/petclinic-platform
           PLATFORM_REPO: ${{ vars.PLATFORM_REPO || format('{0}/petclinic-platform', github.repository_owner) }}
           SHA7: ${{ needs.changes.outputs.sha7 }}
@@ -180,7 +180,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN}" ]; then
-            echo "::error::Secret PLATFORM_REPO_TOKEN is not set (a PAT with write access to ${PLATFORM_REPO})"
+            echo "::error::Secret KUBERNETES_TOKEN is not set (a PAT with write access to ${PLATFORM_REPO})"
             exit 1
           fi
           # Payload: the SHA and only the services that were built in this run.
