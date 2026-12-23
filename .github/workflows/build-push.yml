@@ -177,7 +177,7 @@ jobs:
     steps:
       - name: Send app-image-built
         env:
-          GH_TOKEN: ${{ secrets.PLATFORM_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.KUBERNETES_TOKEN }}
           # Defaults to this repository; override only when the platform repo is separate.
           PLATFORM_REPO: ${{ vars.PLATFORM_REPO || github.repository }}
           SHA7: ${{ needs.changes.outputs.sha7 }}
