@@ -1,9 +1,9 @@
 # Per-service values for visits-service. Use with: helm upgrade --install visits-service helm/petclinic-service/ -n petclinic -f helm-values/visits-service.yaml -f helm-values/<env>.yaml
 image:
   repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-visits-service
+  tag: 7f4ab7e
 service:
   port: 8082
-
 config:
   SPRING_PROFILES_ACTIVE: docker,mysql
   CONFIG_SERVER_URL: http://config-server:8888
@@ -12,7 +12,6 @@ config:
   SPRING_MAIN_ALLOW_BEAN_DEFINITION_OVERRIDING: "true"
   SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.MySQLDialect
   SPRING_JPA_HIBERNATE_DDL_AUTO: update
-
 # Own database per service; credentials come from the existing petclinic-db-secret.
 env:
   - name: MYSQL_USER
@@ -49,7 +48,6 @@ env:
       secretKeyRef:
         name: petclinic-db-secret
         key: mysql-password
-
 waitFor:
   - name: config-server
     port: 8888
@@ -57,7 +55,6 @@ waitFor:
     port: 8761
   - name: visits-db-mysql
     port: 3306
-
 # Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
 environments:
   prod:
