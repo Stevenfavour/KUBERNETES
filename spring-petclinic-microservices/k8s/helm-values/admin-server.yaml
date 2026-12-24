@@ -1,7 +1,7 @@
 # Per-service values for admin-server. Use with: helm upgrade --install admin-server helm/petclinic-service/ -n petclinic -f helm-values/admin-server.yaml -f helm-values/<env>.yaml
 image:
   repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-admin-server
-  tag: 7f4ab7e
+  tag: 57dd960
 service:
   port: 9090
 config:
@@ -14,6 +14,7 @@ waitFor:
   - name: discovery-server
     port: 8761
 # Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
+
 environments:
   prod:
     replicaCount: 1

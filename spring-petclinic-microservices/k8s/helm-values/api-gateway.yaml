@@ -1,7 +1,7 @@
 # Per-service values for api-gateway. Use with: helm upgrade --install api-gateway helm/petclinic-service/ -n petclinic -f helm-values/api-gateway.yaml -f helm-values/<env>.yaml
 image:
   repository: 802589443989.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev-api-gateway
-  tag: 7f4ab7e
+  tag: 57dd960
 service:
   type: LoadBalancer
   port: 8080
@@ -11,6 +11,7 @@ config:
   CONFIG_SERVER_URL: http://config-server:8888
   EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
 # Spec: higher CPU than the other services.
+
 resources:
   requests:
     cpu: 200m
@@ -22,6 +23,7 @@ waitFor:
   - name: discovery-server
     port: 8761
 # Per-environment settings (selected by `environment:` in dev.yaml / prod.yaml).
+
 environments:
   prod:
     replicaCount: 2
