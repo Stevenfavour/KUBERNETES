@@ -9,7 +9,7 @@ spec:
   source:
     repoURL: https://github.com/Stevenfavour/KUBERNETES.git
     targetRevision: main
-    path: "Pet-clinic proj/petclinic-platform/helm/petclinic-service"
+    path: "spring-petclinic-microservices/k8s/helm/petclinic-service"
     helm:
       releaseName: admin-server
       valueFiles:
