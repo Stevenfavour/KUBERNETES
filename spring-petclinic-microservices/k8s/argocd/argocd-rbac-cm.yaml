@@ -1,0 +1,32 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-rbac-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # No access unless a role below grants it.
+  policy.default: ""
+  # Match roles against the "groups" claim (used once SSO is added).
+  scopes: "[groups]"
+  policy.csv: |
+    # ---- admin: everything, including prod sync and all settings ----
+    p, role:admin, *, *, *, allow
+    g, admin, role:admin
+
+    # ---- developer: view all apps, sync dev only ----
+    p, role:developer, applications, get, */*, allow
+    p, role:developer, projects, get, *, allow
+    # Sync, and read logs, for dev applications only. There is no sync rule for *-prod.
+    p, role:developer, applications, sync, */*-dev, allow
+    p, role:developer, logs, get, */*-dev, allow
+
+    # ---- users ----
+    # Local account named "developer" (create it as described in k8s/argocd/README.md).
+    g, developer, role:developer
+
+    # Future SSO: map identity-provider groups to roles, for example
+    #   g, petclinic-admins, role:admin
+    #   g, petclinic-developers, role:developer
